@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- Installed as a .NET tool, run as dbpilot. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dbpilot</ToolCommandName>
+    <PackageId>DbPilot</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Jainil Tailor</Authors>
+    <Description>Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. Read-only by design.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/jainiltailor/DbPilot</RepositoryUrl>
+    <!-- Keeps the version output to the plain version, without the commit hash. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbPilot.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+</Project>
