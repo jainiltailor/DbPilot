@@ -424,3 +424,10 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# DbPilot
+.env
+private/
+CLAUDE.md
+CONTRIBUTING.md
+artifacts/

@@ -1,0 +1,30 @@
+# Sample shop database
+
+`docker compose up` starts SQL Server 2022 and creates **ShopSample**, a homeware shop's database that DbPilot is tested against. It has realistic data, and five queries that are slow on purpose, each for a different reason DbPilot must find and explain.
+
+Connect from this computer at `localhost,14333` with the `sa` password from your `.env` file. Creating the database takes about three minutes the first time; after that it is kept in a Docker volume until `docker compose down -v`.
+
+## Data
+
+| Table | Rows | What it holds |
+|---|---|---|
+| Customers | 50,000 | Names, emails and cities across 12 UK cities |
+| Products | 2,000 | Homeware in 10 categories, such as mugs, cushions and lamps |
+| Orders | 400,000 | Two years of orders, numbered in date order. Only the last few weeks have open orders |
+| OrderLines | about 1,000,000 | One to four products per order |
+
+The values look random but are the same on every run, so tests and measurements can be repeated. Query Store is on, so SQL Server records how each query performs.
+
+## The five slow queries
+
+Each is a stored procedure in the `slow` schema. The cause is what SQL Server's own execution plan shows, checked when this sample was built.
+
+| # | Procedure | Why it is slow | What the plan shows |
+|---|---|---|---|
+| 1 | `slow.CustomerOrderHistory @CustomerId` | **Missing index:** there is no index on `Orders.CustomerId` | A scan of all 400,000 orders, and SQL Server's own missing index suggestion |
+| 2 | `slow.OrdersInMonth @Year, @Month` | **Function on a column:** `YEAR(OrderDate)` and `MONTH(OrderDate)` hide the column from its index | A scan of all orders, although `OrderDate` has an index |
+| 3 | `slow.PendingOrders` | **Key lookup:** the `Status` index has no other columns, so each row is looked up again | An index seek followed by a key lookup for every row |
+| 4 | `slow.FindCustomerByEmail @Email` | **Implicit conversion:** an `nvarchar` parameter is compared with the `varchar` `Email` column | A scan of the email index instead of a seek, with a conversion warning |
+| 5 | `slow.OrdersShippedTo @CityPart` | **Leading wildcard:** `LIKE '%' + @CityPart + '%'` cannot use an index | A scan of all orders |
+
+Later tasks run these queries as a workload and check that DbPilot finds all five and names the right cause.
