@@ -144,7 +144,11 @@ internal static class QueriesCommand
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.No,
             Out = new AnsiConsoleOutput(writer),
+            // Spectre turns styles back on when it detects a CI service such as GitHub Actions,
+            // which would put escape codes in a file. A file never gets them.
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
         });
+        console.Profile.Capabilities.Ansi = false;
         console.Profile.Width = 160;
         TableReport.Write(report, console, ascii: true);
         return writer.ToString();

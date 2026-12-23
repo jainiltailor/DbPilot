@@ -19,8 +19,9 @@ public class TableReportTests
 
         Assert.Equal(2, lines.Count(l => l.StartsWith("| 1 |") || l.StartsWith("| 2 |")));
         Assert.All(lines, l => Assert.True(l.Length <= 160, $"Line is {l.Length} wide: {l}"));
-        // Plain characters only, so it reads the same in any file or pipe.
-        Assert.All(lines, l => Assert.All(l, ch => Assert.True(ch < 128)));
+        // Plain characters only and no colour codes, so it reads the same in any file or pipe.
+        // CI services such as GitHub Actions would otherwise switch the codes back on.
+        Assert.All(lines, l => Assert.All(l, ch => Assert.True(ch is >= ' ' and < (char)127)));
     }
 
     [Fact]
