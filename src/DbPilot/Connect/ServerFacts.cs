@@ -29,10 +29,10 @@ internal sealed record ServerFacts
     // Permissions that would let the login change data or schema. DbPilot needs none of them.
     public static readonly string[] WritePermissionNames = ["INSERT", "UPDATE", "DELETE", "ALTER", "CREATE TABLE", "CONTROL"];
 
-    // The tag lets dbpilot queries leave DbPilot's own queries out of its results.
+    // The tags let dbpilot queries leave DbPilot's own queries out of its results. Each statement has its own,
+    // because Query Store records every statement of a batch separately, with only that statement's text.
     private const string Sql = """
-        /* DbPilot: server facts */
-        SELECT
+        SELECT /* DbPilot: server facts */
             CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(50)) AS ProductVersion,
             CAST(SERVERPROPERTY('Edition') AS nvarchar(100)) AS Edition,
             CAST(SERVERPROPERTY('EngineEdition') AS int) AS EngineEdition,
@@ -45,7 +45,7 @@ internal sealed record ServerFacts
             ISNULL(IS_SRVROLEMEMBER('sysadmin'), 0) AS IsSysadmin,
             (SELECT actual_state_desc FROM sys.database_query_store_options) AS QueryStoreState;
 
-        SELECT p.Name
+        SELECT /* DbPilot: write permissions */ p.Name
         FROM (VALUES ('INSERT'), ('UPDATE'), ('DELETE'), ('ALTER'), ('CREATE TABLE'), ('CONTROL')) AS p (Name)
         WHERE HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', p.Name) = 1;
         """;

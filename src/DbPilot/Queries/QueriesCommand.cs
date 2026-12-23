@@ -2,8 +2,6 @@ using System.CommandLine;
 using System.Globalization;
 using DbPilot.Connect;
 using DbPilot.Reports;
-using Microsoft.Data.SqlClient;
-using Spectre.Console;
 
 namespace DbPilot.Queries;
 
@@ -60,99 +58,29 @@ internal static class QueriesCommand
 
     public sealed record Request(string? Connection, RankBy By, int Top, int Hours, ReportFormat Format, FileInfo? OutputFile);
 
-    public static async Task<int> RunAsync(
-        Request request, Func<string, string?> environment, TextWriter output, TimeProvider clock, CancellationToken cancellationToken)
-    {
-        var source = ConnectionSource.Resolve(request.Connection, environment);
-        if (source.Builder is null)
+    public static Task<int> RunAsync(
+        Request request, Func<string, string?> environment, TextWriter output, TimeProvider clock, CancellationToken cancellationToken) =>
+        QueryStoreSession.RunAsync(request.Connection, environment, output, async (sql, facts) =>
         {
-            output.WriteLine(source.Error);
-            return 1;
-        }
-
-        IReadOnlyList<QueryStats> queries;
-        ServerFacts facts;
-        try
-        {
-            await using var sql = new SqlConnection(source.Builder.ConnectionString);
-            await sql.OpenAsync(cancellationToken);
-            facts = await ServerFacts.ReadAsync(sql, cancellationToken);
-
-            if (!facts.CanViewDatabaseState)
+            var queries = await QueryStoreReader.ReadAsync(sql, request.Hours, cancellationToken);
+            var report = new QueryReport
             {
-                output.WriteLine(PermissionMessages.MissingViewDatabaseState(facts));
-                return 1;
-            }
+                Database = facts.DatabaseName,
+                Hours = request.Hours,
+                RankedBy = request.By,
+                GeneratedAt = clock.GetUtcNow(),
+                QueriesFound = queries.Count,
+                Queries = Ranking.Top(queries, request.By, request.Top),
+            };
 
-            if (facts.QueryStoreState is not ("READ_WRITE" or "READ_ONLY"))
-            {
-                output.WriteLine(PermissionMessages.QueryStoreOff(facts));
-                return 1;
-            }
+            await ReportWriter.WriteAsync(request.Format, request.OutputFile, output,
+                (console, ascii) => TableReport.Write(report, console, ascii),
+                () => JsonReport.Render(report), () => MarkdownReport.Render(report), cancellationToken);
+            return 0;
+        }, cancellationToken);
 
-            queries = await QueryStoreReader.ReadAsync(sql, request.Hours, cancellationToken);
-        }
-        catch (SqlException e)
-        {
-            output.WriteLine($"Could not read Query Store in {ConnectionSource.Describe(source.Builder)}.");
-            output.WriteLine(ConnectionErrors.Explain(e, source.Builder));
-            return 1;
-        }
-
-        var report = new QueryReport
-        {
-            Database = facts.DatabaseName,
-            Hours = request.Hours,
-            RankedBy = request.By,
-            GeneratedAt = clock.GetUtcNow(),
-            QueriesFound = queries.Count,
-            Queries = Ranking.Top(queries, request.By, request.Top),
-        };
-
-        var text = request.Format switch
-        {
-            ReportFormat.Json => JsonReport.Render(report),
-            ReportFormat.Markdown => MarkdownReport.Render(report),
-            // In a terminal the table uses its width and styles; in a file or a pipe it is plain text, 160 columns wide.
-            _ when request.OutputFile is null && ReferenceEquals(output, Console.Out) && !Console.IsOutputRedirected => null,
-            _ => RenderPlainTable(report),
-        };
-
-        if (text is null)
-        {
-            TableReport.Write(report, AnsiConsole.Console);
-        }
-        else if (request.OutputFile is null)
-        {
-            output.Write(text);
-        }
-        else
-        {
-            await File.WriteAllTextAsync(request.OutputFile.FullName, text, cancellationToken);
-            output.WriteLine($"Report written to {request.OutputFile.FullName}");
-        }
-
-        return 0;
-    }
-
-    internal static string RenderPlainTable(QueryReport report)
-    {
-        var writer = new StringWriter();
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Ansi = AnsiSupport.No,
-            ColorSystem = ColorSystemSupport.NoColors,
-            Interactive = InteractionSupport.No,
-            Out = new AnsiConsoleOutput(writer),
-            // Spectre turns styles back on when it detects a CI service such as GitHub Actions,
-            // which would put escape codes in a file. A file never gets them.
-            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
-        });
-        console.Profile.Capabilities.Ansi = false;
-        console.Profile.Width = 160;
-        TableReport.Write(report, console, ascii: true);
-        return writer.ToString();
-    }
+    internal static string RenderPlainTable(QueryReport report) =>
+        ReportWriter.PlainTable((console, ascii) => TableReport.Write(report, console, ascii));
 }
 
 internal static class Format

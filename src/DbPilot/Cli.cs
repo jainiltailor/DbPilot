@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Reflection;
 using DbPilot.Connect;
+using DbPilot.Plans;
 using DbPilot.Queries;
 
 namespace DbPilot;
@@ -19,8 +20,7 @@ public static class Cli
         root.Subcommands.Add(ConnectCommand.Build(environment));
         root.Subcommands.Add(QueriesCommand.Build(environment));
 
-        var explainId = new Argument<string>("query-id") { Description = "The query id shown by dbpilot queries." };
-        root.Subcommands.Add(Planned("explain", "Read a query's execution plan, name the cause and suggest a fix.", task: 5, explainId));
+        root.Subcommands.Add(ExplainCommand.Build(environment));
 
         var proveId = new Argument<string>("query-id") { Description = "The query id shown by dbpilot queries." };
         root.Subcommands.Add(Planned("prove", "Measure a suggested fix before and after, on a throwaway copy of the data.", task: 8, proveId));
