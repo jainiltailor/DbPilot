@@ -1,4 +1,5 @@
 using Dapper;
+using DbPilot.Queries;
 using Microsoft.Data.SqlClient;
 
 namespace DbPilot.Plans;
@@ -30,7 +31,10 @@ internal static class QueryPlanReader
         ORDER BY TotalDurationMs DESC, p.plan_id DESC;
         """;
 
-    public static async Task<StoredQuery?> ReadAsync(SqlConnection connection, long queryId, int hours, CancellationToken cancellationToken)
+    public static Task<StoredQuery?> ReadAsync(SqlConnection connection, long queryId, int hours, CancellationToken cancellationToken) =>
+        QueryStoreRetry.RunAsync(() => ReadOnceAsync(connection, queryId, hours, cancellationToken), cancellationToken);
+
+    private static async Task<StoredQuery?> ReadOnceAsync(SqlConnection connection, long queryId, int hours, CancellationToken cancellationToken)
     {
         using var results = await connection.QueryMultipleAsync(new CommandDefinition(Sql, new { QueryId = queryId, Hours = hours }, cancellationToken: cancellationToken));
         var text = await results.ReadSingleOrDefaultAsync<string>();

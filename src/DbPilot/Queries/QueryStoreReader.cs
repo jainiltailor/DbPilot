@@ -31,7 +31,8 @@ internal static class QueryStoreReader
 
     public static async Task<IReadOnlyList<QueryStats>> ReadAsync(SqlConnection connection, int hours, CancellationToken cancellationToken)
     {
-        var rows = await connection.QueryAsync<Row>(new CommandDefinition(Sql, new { Hours = hours }, cancellationToken: cancellationToken));
+        var rows = await QueryStoreRetry.RunAsync(
+            () => connection.QueryAsync<Row>(new CommandDefinition(Sql, new { Hours = hours }, cancellationToken: cancellationToken)), cancellationToken);
         return rows.Select(r => new QueryStats
         {
             QueryId = r.QueryId,
