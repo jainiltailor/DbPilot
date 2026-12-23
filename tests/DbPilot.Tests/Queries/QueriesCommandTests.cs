@@ -54,14 +54,16 @@ public class QueriesCommandTests(SampleShopFixture shop)
     }
 
     [Fact]
-    public async Task The_default_is_total_duration_and_lists_ten()
+    public async Task The_default_is_total_duration_and_lists_up_to_ten()
     {
         var (exitCode, output) = await Queries();
 
         Assert.Equal(0, exitCode);
         Assert.Contains("over the last 24 hours, by total duration:", output);
-        // Table rows start with their rank: "|  1 |" up to "| 10 |".
-        Assert.Equal(10, output.ReplaceLineEndings("\n").Split('\n').Count(l => Regex.IsMatch(l, @"^\|\s*\d+\s\|")));
+        // Up to 10 rows, each starting with its rank: "|  1 |" up to "| 10 |". The sample workload has 9 queries.
+        var found = int.Parse(Regex.Match(output, @"(\d+) of (\d+) queries\.").Groups[2].Value);
+        Assert.Equal(9, found);
+        Assert.Equal(Math.Min(10, found), output.ReplaceLineEndings("\n").Split('\n').Count(l => Regex.IsMatch(l, @"^\|\s*\d+\s\|")));
     }
 
     [Theory]

@@ -6,14 +6,10 @@ namespace DbPilot.Queries;
 // Reads each query's totals from Query Store. It only reads system views.
 internal static class QueryStoreReader
 {
-    // Marks DbPilot's own query, so it can leave itself out of the results.
-    internal const string Tag = "/* DbPilot: query store totals */";
-
     // Query Store keeps averages per plan and time interval; multiplying by the number of runs gives totals.
     // Its times are in microseconds. The newest text up to 4,000 characters is plenty to recognise a query.
-    private const string Sql = Tag + """
-
-        SELECT
+    private const string Sql = """
+        SELECT /* DbPilot: query store totals */
             p.query_id AS QueryId,
             SUM(rs.count_executions) AS Executions,
             SUM(rs.avg_duration * rs.count_executions) / 1000.0 AS TotalDurationMs,
