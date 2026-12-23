@@ -46,6 +46,26 @@ public class ExplainCommandTests(SampleShopFixture shop)
         Assert.True(costliest.GetProperty("shareOfCost").GetDouble() > 0.5, "The costliest step should be most of the cost.");
     }
 
+    // The brief's test: the right cause is named first for each of the five slow queries.
+    [Theory]
+    [InlineData("WHERE CustomerId = @CustomerId", "MissingIndex", "Missing index on dbo.Orders (CustomerId)")]
+    [InlineData("WHERE YEAR(OrderDate) = @Year", "LargeScan", "a function on OrderDate stops an index seek")]
+    [InlineData("WHERE Status = 'Pending'", "KeyLookup", "Key lookup into dbo.Orders")]
+    [InlineData("WHERE Email = @Email", "ImplicitConversion", "Implicit conversion of dbo.Customers.Email to nvarchar(200)")]
+    [InlineData("WHERE ShippingCity LIKE", "LargeScan", "a leading wildcard on ShippingCity stops an index seek")]
+    public async Task Each_slow_query_has_the_right_cause_first(string fragment, string cause, string title)
+    {
+        var (exitCode, output) = await Explain((await QueryIdOf(fragment)).ToString(), "--format", "json");
+
+        Assert.Equal(0, exitCode);
+        using var json = JsonDocument.Parse(output);
+        var causes = json.RootElement.GetProperty("causes");
+        Assert.Equal(1, causes.GetArrayLength());
+        Assert.Equal(cause, causes[0].GetProperty("cause").GetString());
+        Assert.Contains(title, causes[0].GetProperty("title").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(causes[0].GetProperty("explanation").GetString()));
+    }
+
     [Fact]
     public async Task The_table_lists_the_costliest_steps()
     {
@@ -55,6 +75,8 @@ public class ExplainCommandTests(SampleShopFixture shop)
         Assert.Contains("Costliest steps:", output);
         Assert.Contains("| Key Lookup ", output);
         Assert.Contains("| Index Seek ", output);
+        Assert.Contains("Cause:", output);
+        Assert.Contains("Key lookup into dbo.Orders, about 411 times (step 4)", output);
     }
 
     [Fact]

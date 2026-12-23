@@ -18,10 +18,17 @@ internal sealed record PlanStep
     public required double EstimatedExecutions { get; init; }
     public double? EstimatedRowsRead { get; init; }
     public required bool Parallel { get; init; }
+    public double? TableRows { get; init; }
+
+    // The RelOp element itself, for the cause rules that look deeper into the plan.
+    internal XElement? Element { get; init; }
 }
 
 internal sealed record ExecutionPlan(string StatementText, double StatementCost, IReadOnlyList<PlanStep> Steps)
 {
+    // The statement element, for the cause rules that read its warnings and missing indexes.
+    internal XElement? Statement { get; init; }
+
     public static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
 
     // Reads the first statement of a showplan XML document. Query Store keeps one plan per statement.
@@ -33,7 +40,7 @@ internal sealed record ExecutionPlan(string StatementText, double StatementCost,
 
         var steps = statement.Descendants(Showplan + "RelOp").Select(ReadStep).ToList();
         var cost = Number(statement, "StatementSubTreeCost") ?? steps.FirstOrDefault()?.SubtreeCost ?? 0;
-        return new ExecutionPlan((string?)statement.Attribute("StatementText") ?? "", cost, steps);
+        return new ExecutionPlan((string?)statement.Attribute("StatementText") ?? "", cost, steps) { Statement = statement };
     }
 
     // The steps that cost the most on their own, costliest first.
@@ -68,6 +75,8 @@ internal sealed record ExecutionPlan(string StatementText, double StatementCost,
             EstimatedExecutions = 1 + (Number(relOp, "EstimateRebinds") ?? 0) + (Number(relOp, "EstimateRewinds") ?? 0),
             EstimatedRowsRead = OperatorProperties.EstimatedRowsRead(relOp),
             Parallel = (string?)relOp.Attribute("Parallel") is "1" or "true",
+            TableRows = Number(relOp, "TableCardinality"),
+            Element = relOp,
         };
     }
 
@@ -76,7 +85,7 @@ internal sealed record ExecutionPlan(string StatementText, double StatementCost,
         relOp.Descendants(Showplan + "RelOp").Where(d => d.Ancestors(Showplan + "RelOp").First() == relOp);
 
     // The element that describes what the operator does, such as IndexScan or NestedLoops.
-    private static XElement? OperatorDetail(XElement relOp) =>
+    internal static XElement? OperatorDetail(XElement relOp) =>
         relOp.Elements().FirstOrDefault(e => e.Name.LocalName is not ("OutputList" or "Warnings" or "MemoryFractions" or "RunTimeInformation" or "RunTimeCountersPerThread" or "InternalInfo"));
 
     // The table and index the operator reads, such as dbo.Orders (IX_Orders_Status).

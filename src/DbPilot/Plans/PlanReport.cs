@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using DbPilot.Causes;
 using DbPilot.Queries;
 using DbPilot.Reports;
 using Spectre.Console;
@@ -19,6 +20,7 @@ internal sealed record PlanReport
     public required int PlanCount { get; init; }
     public required ExecutionPlan Plan { get; init; }
     public required IReadOnlyList<PlanStep> Costliest { get; init; }
+    public required IReadOnlyList<Finding> Causes { get; init; }
     public required DateTimeOffset GeneratedAt { get; init; }
 
     public string PlanChoice => PlanCount == 1
@@ -62,7 +64,24 @@ internal static class PlanReportFormats
 
         console.Write(table);
         console.WriteLine();
-        console.WriteLine("Estimates come from the plan SQL Server chose; Est. rows are per run. The causes are explained from task 6.");
+
+        if (report.Causes.Count == 0)
+        {
+            console.WriteLine("No known cause found. DbPilot looks for implicit conversions, large scans, key lookups and missing indexes.");
+        }
+        else
+        {
+            console.WriteLine(report.Causes.Count == 1 ? "Cause:" : "Causes, the main one first:");
+            foreach (var (finding, n) in report.Causes.Select((f, i) => (f, i + 1)))
+            {
+                console.WriteLine();
+                console.WriteLine($"{n}. {finding.Title}{(finding.StepNodeId is { } node ? $" (step {node})" : "")}");
+                console.WriteLine($"   {finding.Explanation}");
+            }
+        }
+
+        console.WriteLine();
+        console.WriteLine("Estimates come from the plan SQL Server chose; Est. rows are per run.");
     }
 
     public static string Json(PlanReport report) => JsonSerializer.Serialize(new
@@ -89,6 +108,15 @@ internal static class PlanReportFormats
             estimatedExecutions = s.EstimatedExecutions,
             parallel = s.Parallel,
         }),
+        causes = report.Causes.Select(f => new
+        {
+            cause = f.Cause.ToString(),
+            title = f.Title,
+            explanation = f.Explanation,
+            step = f.StepNodeId,
+            table = f.Table,
+            columns = f.Columns,
+        }),
     }, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + Environment.NewLine;
 
     public static string Markdown(PlanReport report)
@@ -111,6 +139,20 @@ internal static class PlanReportFormats
             md.AppendLine($"| {s.NodeId} | {s.Operator} | {(s.Object is null ? "-" : "`" + s.Object.Replace("|", "\\|") + "`")} | " +
                           $"{PlanReport.Share(report.Plan.ShareOfCost(s))} | {PlanReport.Rows(s.EstimatedRows)} | " +
                           $"{(s.EstimatedRowsRead is { } read ? PlanReport.Rows(read) : "-")} | {PlanReport.Rows(s.EstimatedExecutions)} |");
+        }
+
+        md.AppendLine();
+        md.AppendLine("## Causes");
+        md.AppendLine();
+        if (report.Causes.Count == 0)
+        {
+            md.AppendLine("No known cause found. DbPilot looks for implicit conversions, large scans, key lookups and missing indexes.");
+        }
+
+        foreach (var (finding, n) in report.Causes.Select((f, i) => (f, i + 1)))
+        {
+            md.AppendLine($"{n}. **{finding.Title}**{(finding.StepNodeId is { } node ? $" (step {node})" : "")}  ");
+            md.AppendLine($"   {finding.Explanation}");
         }
 
         md.AppendLine();

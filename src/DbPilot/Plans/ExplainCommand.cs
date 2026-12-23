@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Xml;
+using DbPilot.Causes;
 using DbPilot.Connect;
 using DbPilot.Reports;
 
@@ -34,7 +35,7 @@ internal static class ExplainCommand
         };
         var outputFile = new Option<FileInfo?>("--output", "-o") { Description = "Write the report to this file instead of the console." };
 
-        var command = new Command("explain", "Read a query's execution plan and list the steps that cost the most.")
+        var command = new Command("explain", "Read a query's execution plan, list the steps that cost the most and name the cause.")
         {
             queryId, connection, hours, steps, format, outputFile,
         };
@@ -86,6 +87,7 @@ internal static class ExplainCommand
                 PlanCount = query.Plans.Count,
                 Plan = plan,
                 Costliest = plan.Costliest(request.Steps),
+                Causes = CauseRules.Find(plan),
                 GeneratedAt = clock.GetUtcNow(),
             };
 
