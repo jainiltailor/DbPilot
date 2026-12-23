@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Reflection;
 using DbPilot.Connect;
+using DbPilot.Queries;
 
 namespace DbPilot;
 
@@ -10,12 +11,13 @@ public static class Cli
     // environment is how commands read environment variables, so tests can supply their own.
     public static RootCommand Build(Func<string, string?>? environment = null)
     {
+        environment ??= Environment.GetEnvironmentVariable;
         var root = new RootCommand(
             "Finds a SQL Server database's slowest queries, explains why they are slow, proves fixes on a " +
             "throwaway copy and checks migrations for risk. DbPilot never changes the database it analyses.");
 
-        root.Subcommands.Add(ConnectCommand.Build(environment ?? Environment.GetEnvironmentVariable));
-        root.Subcommands.Add(Planned("queries", "List the slowest queries by duration, CPU or reads.", task: 3));
+        root.Subcommands.Add(ConnectCommand.Build(environment));
+        root.Subcommands.Add(QueriesCommand.Build(environment));
 
         var explainId = new Argument<string>("query-id") { Description = "The query id shown by dbpilot queries." };
         root.Subcommands.Add(Planned("explain", "Read a query's execution plan, name the cause and suggest a fix.", task: 5, explainId));
