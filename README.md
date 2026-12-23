@@ -1,8 +1,8 @@
 # DbPilot
 
-Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. It only reads, and it should connect with a login that can only read.
+Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. It only reads the database it analyses, and it should connect with a login that can only read. The one command that writes, `dbpilot prove`, writes only to a throwaway copy in Docker that it creates and removes.
 
-DbPilot is being built in stages. It finds and reports the slowest queries, reads their execution plans, names the cause and suggests a fix as SQL to review; proving fixes and checking migrations come next.
+DbPilot is being built in stages. It finds and reports the slowest queries, reads their execution plans, names the cause, suggests a fix as SQL to review, and measures that fix before and after on a throwaway copy; checking migrations comes next.
 
 ## Try it on the sample database
 
@@ -25,6 +25,7 @@ The first `docker compose up` creates a sample shop database with about 1.45 mil
 | `dbpilot connect` | Connects, checks the login's permissions, and explains anything missing with the statement that fixes it |
 | `dbpilot queries` | Lists the slowest queries from Query Store, by total duration, CPU or reads |
 | `dbpilot explain <query id>` | Loads the query's execution plan from Query Store, lists the steps that cost the most, and names the cause: an implicit conversion, a scan of a large table (and why an index cannot help), a key lookup or a missing index. Each cause gets a severity (High, Medium or Low, by its share of the query's cost) and a suggested SQL fix, which DbPilot never runs |
+| `dbpilot prove <query id> --script FILE` or `--backup FILE` | Builds a throwaway copy of the database in Docker from a script or a backup, measures the query, applies the main cause's fix to the copy only, measures again, and removes the copy. Index fixes and parameter type fixes can be measured; fixes that rewrite the query cannot. [docs/MEASURED_RESULTS.md](docs/MEASURED_RESULTS.md) has the results on the sample |
 
 `dbpilot queries` options (`explain` takes `--hours`, `--format` and `--output` too, and `--steps N`, default 5):
 

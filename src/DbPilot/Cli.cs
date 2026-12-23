@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Reflection;
 using DbPilot.Connect;
 using DbPilot.Plans;
+using DbPilot.Prove;
 using DbPilot.Queries;
 
 namespace DbPilot;
@@ -22,8 +23,7 @@ public static class Cli
 
         root.Subcommands.Add(ExplainCommand.Build(environment));
 
-        var proveId = new Argument<string>("query-id") { Description = "The query id shown by dbpilot queries." };
-        root.Subcommands.Add(Planned("prove", "Measure a suggested fix before and after, on a throwaway copy of the data.", task: 8, proveId));
+        root.Subcommands.Add(ProveCommand.Build(environment));
 
         var path = new Argument<string>("path") { Description = "A migration .sql file, or a folder of them." };
         root.Subcommands.Add(Planned("migrations", "Check migration SQL for risky changes, with exit codes for CI.", task: 9, path));
