@@ -11,6 +11,8 @@ if [ "$exists" = "1" ]; then
 else
   echo "Creating ShopSample with about 1.5 million rows. This takes about three minutes..."
   "$sqlcmd" -C -S db -U sa -P "$MSSQL_SA_PASSWORD" -b -i /sample/create-shop.sql
+  # A first workload, so dbpilot queries has something to find straight away.
+  "$sqlcmd" -C -S db -U sa -P "$MSSQL_SA_PASSWORD" -b -i /sample/workload.sql
 fi
 
 # Kept in step with .env, so a changed password takes effect on the next docker compose up.
