@@ -33,5 +33,19 @@ services:
     entrypoint: ["/bin/bash", "/sample/seed.sh"]
     restart: "no"
 
+  # Runs the sample workload again, so Query Store has recent runs: docker compose run --rm workload
+  workload:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [workload]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Copy .env.example to .env and set MSSQL_SA_PASSWORD}
+    volumes:
+      - ./sample:/sample:ro
+    entrypoint: ["/bin/bash", "-c", "/opt/mssql-tools18/bin/sqlcmd -C -S db -U sa -P \"$$MSSQL_SA_PASSWORD\" -b -i /sample/workload.sql"]
+    restart: "no"
+
 volumes:
   db-data:

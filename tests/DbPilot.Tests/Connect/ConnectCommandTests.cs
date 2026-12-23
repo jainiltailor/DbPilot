@@ -105,4 +105,28 @@ public class ConnectCommandTests(SqlServerFixture server)
         Assert.Equal(1, exitCode);
         Assert.Contains("try 127.0.0.1 instead of localhost", output);
     }
+
+    [Fact]
+    public async Task Queries_stops_with_the_fix_when_query_store_is_off()
+    {
+        var output = new StringWriter();
+        var exitCode = await Cli.Build(_ => null)
+            .Parse(["queries", "--connection", server.ConnectionString("historyless", database: "NoHistory")])
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = output });
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("ALTER DATABASE [NoHistory] SET QUERY_STORE = ON;", output.ToString());
+    }
+
+    [Fact]
+    public async Task Queries_stops_with_the_grant_when_the_login_cannot_read_statistics()
+    {
+        var output = new StringWriter();
+        var exitCode = await Cli.Build(_ => null)
+            .Parse(["queries", "--connection", server.ConnectionString("nostats")])
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = output });
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("GRANT VIEW DATABASE STATE TO [nostats_user];", output.ToString());
+    }
 }

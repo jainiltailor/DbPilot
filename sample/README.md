@@ -38,4 +38,12 @@ Each is a stored procedure in the `slow` schema. The cause is what SQL Server's 
 | 4 | `slow.FindCustomerByEmail @Email` | **Implicit conversion:** an `nvarchar` parameter is compared with the `varchar` `Email` column | A scan of the email index instead of a seek, with a conversion warning |
 | 5 | `slow.OrdersShippedTo @CityPart` | **Leading wildcard:** `LIKE '%' + @CityPart + '%'` cannot use an index | A scan of all orders |
 
-Later tasks run these queries as a workload and check that DbPilot finds all five and names the right cause.
+## The workload
+
+Creating the database also runs `sample/workload.sql` once: 400 rounds of ordinary fast lookups, with the five slow queries mixed in as a shop's screens and reports would run them. Query Store is cleared before it, so it holds only the shop's own queries. To add fresh runs, for example a day later:
+
+```powershell
+docker compose run --rm workload
+```
+
+`dbpilot queries` then lists the five slow queries as its top five, whether ranked by duration, CPU or reads. A test checks this against a freshly created copy of the sample.

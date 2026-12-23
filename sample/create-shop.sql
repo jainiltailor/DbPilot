@@ -207,5 +207,8 @@ FROM dbo.Orders
 WHERE ShippingCity LIKE N'%' + @CityPart + N'%';
 GO
 
+-- Forget the loading statements above, so Query Store holds only the shop's own queries.
+ALTER DATABASE ShopSample SET QUERY_STORE CLEAR;
+
 PRINT 'ShopSample is ready.';
 GO

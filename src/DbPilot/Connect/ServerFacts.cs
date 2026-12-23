@@ -29,7 +29,9 @@ internal sealed record ServerFacts
     // Permissions that would let the login change data or schema. DbPilot needs none of them.
     public static readonly string[] WritePermissionNames = ["INSERT", "UPDATE", "DELETE", "ALTER", "CREATE TABLE", "CONTROL"];
 
+    // The tag lets dbpilot queries leave DbPilot's own queries out of its results.
     private const string Sql = """
+        /* DbPilot: server facts */
         SELECT
             CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(50)) AS ProductVersion,
             CAST(SERVERPROPERTY('Edition') AS nvarchar(100)) AS Edition,
