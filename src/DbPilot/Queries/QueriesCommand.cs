@@ -1,7 +1,9 @@
 using System.CommandLine;
 using System.Globalization;
 using DbPilot.Connect;
+using DbPilot.Reports;
 using Microsoft.Data.SqlClient;
+using Spectre.Console;
 
 namespace DbPilot.Queries;
 
@@ -38,17 +40,30 @@ internal static class QueriesCommand
             if (result.GetValueOrDefault<int>() is < 1 or > 720) result.AddError("--hours must be from 1 to 720.");
         });
 
-        var command = new Command("queries", "List the slowest queries by duration, CPU or reads.") { connection, by, top, hours };
+        var format = new Option<ReportFormat>("--format", "-f")
+        {
+            Description = "How to show the results: table (the default), json or markdown.",
+            DefaultValueFactory = _ => ReportFormat.Table,
+        };
+        var outputFile = new Option<FileInfo?>("--output", "-o")
+        {
+            Description = "Write the report to this file instead of the console.",
+        };
+
+        var command = new Command("queries", "List the slowest queries by duration, CPU or reads.") { connection, by, top, hours, format, outputFile };
         command.SetAction((parseResult, cancellationToken) => RunAsync(
-            parseResult.GetValue(connection), parseResult.GetValue(by), parseResult.GetValue(top), parseResult.GetValue(hours),
-            environment, parseResult.InvocationConfiguration.Output, cancellationToken));
+            new Request(parseResult.GetValue(connection), parseResult.GetValue(by), parseResult.GetValue(top), parseResult.GetValue(hours),
+                parseResult.GetValue(format), parseResult.GetValue(outputFile)),
+            environment, parseResult.InvocationConfiguration.Output, TimeProvider.System, cancellationToken));
         return command;
     }
 
+    public sealed record Request(string? Connection, RankBy By, int Top, int Hours, ReportFormat Format, FileInfo? OutputFile);
+
     public static async Task<int> RunAsync(
-        string? connectionOption, RankBy by, int top, int hours, Func<string, string?> environment, TextWriter output, CancellationToken cancellationToken)
+        Request request, Func<string, string?> environment, TextWriter output, TimeProvider clock, CancellationToken cancellationToken)
     {
-        var source = ConnectionSource.Resolve(connectionOption, environment);
+        var source = ConnectionSource.Resolve(request.Connection, environment);
         if (source.Builder is null)
         {
             output.WriteLine(source.Error);
@@ -75,7 +90,7 @@ internal static class QueriesCommand
                 return 1;
             }
 
-            queries = await QueryStoreReader.ReadAsync(sql, hours, cancellationToken);
+            queries = await QueryStoreReader.ReadAsync(sql, request.Hours, cancellationToken);
         }
         catch (SqlException e)
         {
@@ -84,47 +99,55 @@ internal static class QueriesCommand
             return 1;
         }
 
-        var window = hours == 1 ? "the last hour" : $"the last {hours} hours";
-        if (queries.Count == 0)
+        var report = new QueryReport
         {
-            output.WriteLine($"Query Store has no queries in {facts.DatabaseName} from {window}. Run the application's usual work, then try again.");
-            return 0;
+            Database = facts.DatabaseName,
+            Hours = request.Hours,
+            RankedBy = request.By,
+            GeneratedAt = clock.GetUtcNow(),
+            QueriesFound = queries.Count,
+            Queries = Ranking.Top(queries, request.By, request.Top),
+        };
+
+        var text = request.Format switch
+        {
+            ReportFormat.Json => JsonReport.Render(report),
+            ReportFormat.Markdown => MarkdownReport.Render(report),
+            // In a terminal the table uses its width and styles; in a file or a pipe it is plain text, 160 columns wide.
+            _ when request.OutputFile is null && ReferenceEquals(output, Console.Out) && !Console.IsOutputRedirected => null,
+            _ => RenderPlainTable(report),
+        };
+
+        if (text is null)
+        {
+            TableReport.Write(report, AnsiConsole.Console);
+        }
+        else if (request.OutputFile is null)
+        {
+            output.Write(text);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(request.OutputFile.FullName, text, cancellationToken);
+            output.WriteLine($"Report written to {request.OutputFile.FullName}");
         }
 
-        var ranked = Ranking.Top(queries, by, top);
-        output.WriteLine($"Slowest queries in {facts.DatabaseName} over {window}, by {Ranking.Describe(by)}:");
-        output.WriteLine();
-        WriteTable(ranked, output);
-        output.WriteLine();
-        output.WriteLine($"{ranked.Count} of {queries.Count} queries. Explain one with: dbpilot explain <query id>");
         return 0;
     }
 
-    private static void WriteTable(IReadOnlyList<QueryStats> queries, TextWriter output)
+    internal static string RenderPlainTable(QueryReport report)
     {
-        string[] headings = ["#", "Query id", "Total time", "Runs", "Avg time", "CPU", "Avg reads", "Query"];
-        var rows = queries.Select((q, i) => new[]
+        var writer = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
-            (i + 1).ToString(CultureInfo.InvariantCulture),
-            q.QueryId.ToString(CultureInfo.InvariantCulture),
-            Format.Duration(q.TotalDurationMs),
-            q.Executions.ToString("N0", CultureInfo.InvariantCulture),
-            Format.Duration(q.AverageDurationMs),
-            Format.Duration(q.TotalCpuMs),
-            q.AverageReads.ToString("N0", CultureInfo.InvariantCulture),
-            QueryText.Summarise(q.Text, 70),
-        }).ToList();
-
-        var widths = headings.Select((h, c) => Math.Max(h.Length, rows.Max(r => r[c].Length))).ToArray();
-        // Numbers are right-aligned so they line up; the query text is left-aligned.
-        string Line(string[] cells) => string.Join("  ", cells.Select((cell, c) =>
-            c == cells.Length - 1 ? cell : c >= 2 ? cell.PadLeft(widths[c]) : cell.PadRight(widths[c]))).TrimEnd();
-
-        output.WriteLine(Line(headings));
-        foreach (var row in rows)
-        {
-            output.WriteLine(Line(row));
-        }
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Interactive = InteractionSupport.No,
+            Out = new AnsiConsoleOutput(writer),
+        });
+        console.Profile.Width = 160;
+        TableReport.Write(report, console, ascii: true);
+        return writer.ToString();
     }
 }
 
