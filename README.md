@@ -1,2 +1,38 @@
 # DbPilot
-Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk
+
+Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. It only reads, and it should connect with a login that can only read.
+
+DbPilot is being built in stages. This version finds and reports the slowest queries; explaining them, proving fixes and checking migrations come in the next releases.
+
+## Try it on the sample database
+
+You need the .NET 10 SDK and Docker Desktop. In the DbPilot folder:
+
+```powershell
+Copy-Item .env.example .env   # then set both passwords in .env
+docker compose up -d
+.\sample\Use-SampleConnection.ps1
+dotnet run --project src\DbPilot -- connect
+dotnet run --project src\DbPilot -- queries
+```
+
+The first `docker compose up` creates a sample shop database with about 1.45 million rows and five deliberately slow queries, which takes a few minutes. See [sample/README.md](sample/README.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `dbpilot connect` | Connects, checks the login's permissions, and explains anything missing with the statement that fixes it |
+| `dbpilot queries` | Lists the slowest queries from Query Store, by total duration, CPU or reads |
+
+`dbpilot queries` options:
+
+| Option | Default | |
+|---|---|---|
+| `--by duration\|cpu\|reads` | `duration` | Each is the total over every run |
+| `--top N` | 10 | 1 to 100 |
+| `--hours N` | 24 | How far back to look, 1 to 720 |
+| `--format table\|json\|markdown` | `table` | JSON for scripts, Markdown for pull requests and tickets |
+| `--output FILE` | | Write the report to a file instead of the console |
+
+DbPilot reads the connection string from `DBPILOT_CONNECTION`, which keeps the password out of your command history, or from `--connection`. [docs/READ_ONLY_LOGIN.md](docs/READ_ONLY_LOGIN.md) shows how to create a read-only login for it.
