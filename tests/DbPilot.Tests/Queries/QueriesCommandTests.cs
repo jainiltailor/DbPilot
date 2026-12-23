@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using DbPilot.Queries;
 using Microsoft.Data.SqlClient;
 
@@ -26,11 +28,12 @@ public class QueriesCommandTests(SampleShopFixture shop)
         return (exitCode, output.ToString());
     }
 
-    // The table's rows, in order: the lines after the heading, up to the blank line that ends the table.
-    private static List<string> Rows(string output) =>
-        output.Split('\n').Select(line => line.TrimEnd('\r'))
-            .SkipWhile(line => !line.StartsWith('#')).Skip(1)
-            .TakeWhile(line => line.Length > 0).ToList();
+    // The query ids the JSON report lists, in order.
+    private static List<long> Ids(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.GetProperty("queries").EnumerateArray().Select(q => q.GetProperty("queryId").GetInt64()).ToList();
+    }
 
     [Theory]
     [InlineData("duration")]
@@ -45,9 +48,9 @@ public class QueriesCommandTests(SampleShopFixture shop)
         Assert.All(SlowQueries, fragment => Assert.Single(top, q => q.Text.Contains(fragment)));
 
         // The command lists the same five, in the same order.
-        var (exitCode, output) = await Queries("--by", by, "--top", "5");
+        var (exitCode, output) = await Queries("--by", by, "--top", "5", "--format", "json");
         Assert.Equal(0, exitCode);
-        Assert.Equal(top.Select(q => q.QueryId.ToString()), Rows(output).Select(row => row.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]));
+        Assert.Equal(top.Select(q => q.QueryId), Ids(output));
     }
 
     [Fact]
@@ -57,7 +60,29 @@ public class QueriesCommandTests(SampleShopFixture shop)
 
         Assert.Equal(0, exitCode);
         Assert.Contains("over the last 24 hours, by total duration:", output);
-        Assert.Equal(10, Rows(output).Count);
+        // Table rows start with their rank: "|  1 |" up to "| 10 |".
+        Assert.Equal(10, output.ReplaceLineEndings("\n").Split('\n').Count(l => Regex.IsMatch(l, @"^\|\s*\d+\s\|")));
+    }
+
+    [Theory]
+    [InlineData("markdown", "# Slowest queries in ShopSample")]
+    [InlineData("json", "\"database\": \"ShopSample\"")]
+    [InlineData("table", "| Query id | Total time |")]
+    public async Task Each_format_can_be_written_to_a_file(string format, string expected)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"dbpilot-test-{Guid.NewGuid():N}.{format}");
+        try
+        {
+            var (exitCode, output) = await Queries("--format", format, "--output", file);
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal($"Report written to {file}", output.Trim());
+            Assert.Contains(expected, await File.ReadAllTextAsync(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     [Fact]
