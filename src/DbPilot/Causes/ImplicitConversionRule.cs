@@ -46,6 +46,8 @@ internal static partial class ImplicitConversionRule
                 StepNodeId = step?.NodeId,
                 Table = table,
                 Columns = [column],
+                Rewrite = toType,
+                Parameter = expression is null ? null : ComparedParameter().Match(expression) is { Success: true } p ? p.Groups[1].Value : null,
                 Share = step is null ? 0 : plan.ShareOfCost(step),
             };
         }
@@ -58,6 +60,10 @@ internal static partial class ImplicitConversionRule
                 .Where(c => (string?)c.Attribute("Implicit") == "1")
                 .SelectMany(c => c.Descendants(PlanXml.Ns + "ColumnReference"))
                 .Any(c => PlanXml.IsTableColumn(c) && PlanXml.TableName(c) == table && PlanXml.Clean((string?)c.Attribute("Column")) == column));
+
+    // The parameter the column is compared with, such as =[@Email].
+    [GeneratedRegex(@"\[(@[^\]]+)\]")]
+    private static partial Regex ComparedParameter();
 
     // CONVERT_IMPLICIT(nvarchar(200),[ShopSample].[dbo].[Customers].[Email],0): the type, then the column's four-part name.
     [GeneratedRegex(@"CONVERT_IMPLICIT\((?<type>[a-z0-9_]+(\([^)]*\))?),\[[^\]]*\]\.\[(?<schema>[^\]]*)\]\.\[(?<table>[^\]]*)\]\.\[(?<column>[^\]]*)\]", RegexOptions.IgnoreCase)]

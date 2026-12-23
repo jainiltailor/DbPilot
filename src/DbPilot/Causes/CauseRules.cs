@@ -53,6 +53,8 @@ internal static class CauseRules
 
             var table = step.Object is null ? "the table" : step.Object.Split(' ')[0];
             var (reason, columns, detail) = WhyNoSeek(step.Element);
+            var filtered = reason == ScanReason.None ? FilterColumns(step.Element) : columns;
+            var outputs = OutputColumns(step.Element).Except(filtered).ToList();
             var rows = PlanReport.Rows(rowsRead);
             var returned = PlanReport.Rows(step.EstimatedRows);
 
@@ -88,6 +90,14 @@ internal static class CauseRules
                 Columns = columns,
                 ScanReason = reason,
                 Share = share,
+                KeyColumns = filtered,
+                IncludeColumns = outputs,
+                Rewrite = reason switch
+                {
+                    ScanReason.FunctionOnColumn => DateRange(step.Element),
+                    ScanReason.LeadingWildcard => StartsWith(step.Element),
+                    _ => null,
+                },
             };
         }
     }
@@ -154,6 +164,7 @@ internal static class CauseRules
             var columns = step.Element.Element(PlanXml.Ns + "OutputList")?.Elements(PlanXml.Ns + "ColumnReference")
                 .Where(PlanXml.IsTableColumn).Select(c => PlanXml.Clean((string?)c.Attribute("Column"))).Distinct().ToList() ?? [];
             var runs = PlanReport.Rows(step.EstimatedExecutions * Math.Max(1, step.EstimatedRows));
+            var seek = SeekFeeding(step.Element);
 
             yield return new Finding
             {
@@ -167,8 +178,87 @@ internal static class CauseRules
                 Table = table,
                 Columns = columns,
                 Share = share,
+                Index = seek?.Index,
+                KeyColumns = seek?.Keys ?? [],
+                IncludeColumns = columns,
             };
         }
+    }
+
+    // The index seek beside a lookup, under the same join: the index that finds the rows the lookup completes.
+    private static (string Index, IReadOnlyList<string> Keys)? SeekFeeding(XElement lookup)
+    {
+        var join = lookup.Ancestors(PlanXml.Ns + "RelOp").FirstOrDefault();
+        var seek = join?.Descendants(PlanXml.Ns + "RelOp")
+            .Where(r => r != lookup && r.Ancestors(PlanXml.Ns + "RelOp").First() == join)
+            .FirstOrDefault(r => (string?)r.Attribute("PhysicalOp") is "Index Seek" or "Index Scan");
+        var obj = seek is null ? null : ExecutionPlan.OperatorDetail(seek)?.Element(PlanXml.Ns + "Object");
+        if (seek is null || obj?.Attribute("Index") is not { } index)
+        {
+            return null;
+        }
+
+        var keys = seek.Descendants(PlanXml.Ns + "RangeColumns").Elements(PlanXml.Ns + "ColumnReference")
+            .Select(c => PlanXml.Clean((string?)c.Attribute("Column"))).Distinct().ToList();
+        return (PlanXml.Clean(index.Value), keys);
+    }
+
+    // The table columns the step returns.
+    private static List<string> OutputColumns(XElement relOp) =>
+        relOp.Element(PlanXml.Ns + "OutputList")?.Elements(PlanXml.Ns + "ColumnReference").Where(PlanXml.IsTableColumn)
+            .Select(c => PlanXml.Clean((string?)c.Attribute("Column"))).Distinct().ToList() ?? [];
+
+    // The table columns the step's own filter compares.
+    private static List<string> FilterColumns(XElement relOp) =>
+        PlanXml.Predicate(relOp)?.Descendants(PlanXml.Ns + "ColumnReference").Where(PlanXml.IsTableColumn)
+            .Select(c => PlanXml.Clean((string?)c.Attribute("Column"))).Distinct().ToList() ?? [];
+
+    // YEAR(col) = @y [AND MONTH(col) = @m] rewritten as a range on the column itself, which an index can seek.
+    // DATEPART's first argument in the plan is the part: 0 for year, 2 for month.
+    private static string? DateRange(XElement relOp)
+    {
+        var parts = new Dictionary<string, string>();
+        string? column = null;
+        foreach (var compare in PlanXml.Predicate(relOp)!.Descendants(PlanXml.Ns + "Compare").Where(c => (string?)c.Attribute("CompareOp") == "EQ"))
+        {
+            var args = PlanXml.Arguments(compare);
+            var datepart = args.Count == 2 ? args[0].Element(PlanXml.Ns + "Intrinsic") : null;
+            var value = args.Count == 2 ? args[1].Descendants(PlanXml.Ns + "ColumnReference").FirstOrDefault() : null;
+            if (datepart is null || (string?)datepart.Attribute("FunctionName") != "datepart" || value is null || PlanXml.IsTableColumn(value))
+            {
+                continue;
+            }
+
+            var dArgs = PlanXml.Arguments(datepart);
+            var part = dArgs.Count == 2 ? (string?)dArgs[0].Descendants(PlanXml.Ns + "Const").FirstOrDefault()?.Attribute("ConstValue") : null;
+            if (dArgs.Count == 2 && PlanXml.DirectColumn(dArgs[1]) is { } c && part is "(0)" or "(2)")
+            {
+                column = PlanXml.Clean((string?)c.Attribute("Column"));
+                parts[part == "(0)" ? "year" : "month"] = (string)value.Attribute("Column")!;
+            }
+        }
+
+        if (column is null || !parts.TryGetValue("year", out var year))
+        {
+            return null;
+        }
+
+        return parts.TryGetValue("month", out var month)
+            ? $"{column} >= DATEFROMPARTS({year}, {month}, 1) AND {column} < DATEADD(month, 1, DATEFROMPARTS({year}, {month}, 1))"
+            : $"{column} >= DATEFROMPARTS({year}, 1, 1) AND {column} < DATEFROMPARTS({year} + 1, 1, 1)";
+    }
+
+    // LIKE N'%' + @p + N'%' rewritten to search from the start of the text: LIKE @p + N'%'.
+    private static string? StartsWith(XElement relOp)
+    {
+        var like = PlanXml.Predicate(relOp)!.Descendants(PlanXml.Ns + "Intrinsic").First(i => (string?)i.Attribute("FunctionName") == "like");
+        var args = PlanXml.Arguments(like);
+        var column = PlanXml.DirectColumn(args[0]);
+        var parameter = args[1].Descendants(PlanXml.Ns + "ColumnReference")
+            .FirstOrDefault(c => ((string?)c.Attribute("Column"))?.StartsWith('@') == true);
+        return column is null || parameter is null
+            ? null
+            : $"{PlanXml.Clean((string?)column.Attribute("Column"))} LIKE {(string)parameter.Attribute("Column")!} + N'%'";
     }
 
     // SQL Server's own suggestion of an index that would help, when it expects a worthwhile gain.
@@ -209,6 +299,8 @@ internal static class CauseRules
                     .OrderByDescending(s => s.OwnCost).Select(s => (int?)s.NodeId).FirstOrDefault(),
                 Table = table,
                 Columns = keys,
+                KeyColumns = keys,
+                IncludeColumns = includes,
                 Share = impact / 100,
             };
         }

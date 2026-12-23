@@ -14,6 +14,9 @@ public sealed class SampleShopFixture : IAsyncLifetime
 
     public string ReaderConnectionString { get; private set; } = "";
 
+    // For tests that check what DbPilot left unchanged. DbPilot itself only ever uses the reader.
+    public string AdminConnectionString { get; private set; } = "";
+
     public async Task InitializeAsync()
     {
         await container.StartAsync();
@@ -35,6 +38,7 @@ public sealed class SampleShopFixture : IAsyncLifetime
             UserID = "dbpilot_reader",
             Password = ReaderPassword,
         }.ConnectionString;
+        AdminConnectionString = new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = "ShopSample" }.ConnectionString;
     }
 
     public Task DisposeAsync() => container.DisposeAsync().AsTask();
