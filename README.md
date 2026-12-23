@@ -2,7 +2,7 @@
 
 Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. It only reads, and it should connect with a login that can only read.
 
-DbPilot is being built in stages. This version finds and reports the slowest queries; explaining them, proving fixes and checking migrations come in the next releases.
+DbPilot is being built in stages. It finds and reports the slowest queries and reads their execution plans; naming the causes, proving fixes and checking migrations come next.
 
 ## Try it on the sample database
 
@@ -24,8 +24,9 @@ The first `docker compose up` creates a sample shop database with about 1.45 mil
 |---|---|
 | `dbpilot connect` | Connects, checks the login's permissions, and explains anything missing with the statement that fixes it |
 | `dbpilot queries` | Lists the slowest queries from Query Store, by total duration, CPU or reads |
+| `dbpilot explain <query id>` | Loads the query's execution plan from Query Store and lists the steps that cost the most |
 
-`dbpilot queries` options:
+`dbpilot queries` options (`explain` takes `--hours`, `--format` and `--output` too, and `--steps N`, default 5):
 
 | Option | Default | |
 |---|---|---|
