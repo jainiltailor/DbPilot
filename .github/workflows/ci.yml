@@ -37,9 +37,12 @@ jobs:
       - name: Test
         run: dotnet test --no-build --configuration Release --verbosity normal
 
-      # Proves the tool installs and runs the way a user would install it.
+      # Proves the tool installs and runs the way a user would install it. Only the package just built is
+      # allowed as a source, so a package with a similar name on nuget.org can never be installed instead.
       - name: Install as a .NET tool
         run: |
           dotnet pack src/DbPilot --no-build --configuration Release --output artifacts
-          dotnet tool install DbPilot --tool-path tools --add-source artifacts
-          ./tools/dbpilot --version
+          version=$(dotnet msbuild src/DbPilot -getProperty:Version)
+          printf '<configuration><packageSources><clear /><add key="built" value="artifacts" /></packageSources></configuration>' > built-only.nuget.config
+          dotnet tool install JainilTailor.DbPilot --tool-path tools --configfile built-only.nuget.config --version "$version"
+          test "$(./tools/dbpilot --version)" = "$version"

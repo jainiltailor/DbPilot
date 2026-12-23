@@ -10,7 +10,8 @@
     <!-- Installed as a .NET tool, run as dbpilot. -->
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dbpilot</ToolCommandName>
-    <PackageId>DbPilot</PackageId>
+    <!-- DbPilot on nuget.org is someone else's library, so the package has a prefixed name. The command is still dbpilot. -->
+    <PackageId>JainilTailor.DbPilot</PackageId>
     <Version>0.1.0</Version>
     <Authors>Jainil Tailor</Authors>
     <Description>Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. Read-only by design.</Description>
