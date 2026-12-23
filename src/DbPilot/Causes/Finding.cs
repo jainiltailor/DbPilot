@@ -29,8 +29,18 @@ internal sealed record Finding
     public IReadOnlyList<string> Columns { get; init; } = [];
     public ScanReason ScanReason { get; init; }
 
+    // What the fix needs: an existing index to extend, the columns an index should carry, and a rewritten filter.
+    public string? Index { get; init; }
+    public IReadOnlyList<string> KeyColumns { get; init; } = [];
+    public IReadOnlyList<string> IncludeColumns { get; init; } = [];
+    public string? Rewrite { get; init; }
+    public string? Parameter { get; init; }
+
     // A share of the plan's estimated cost, from 0 to 1, for ordering findings of the same kind.
     public double Share { get; init; }
+
+    // How much of the query's work this cause is: JK's part, in SeverityLevels.
+    public Severity Severity => SeverityLevels.Of(this);
 
     // Lower comes first. A cause that stops an index from being used explains more than one that only adds work.
     public int Priority => Cause switch

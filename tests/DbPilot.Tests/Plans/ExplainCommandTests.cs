@@ -66,6 +66,54 @@ public class ExplainCommandTests(SampleShopFixture shop)
         Assert.False(string.IsNullOrWhiteSpace(causes[0].GetProperty("explanation").GetString()));
     }
 
+    // Each slow query's main cause comes with a suggested fix, rated, and never applied.
+    [Theory]
+    [InlineData("WHERE CustomerId = @CustomerId", "High", "CREATE NONCLUSTERED INDEX IX_Orders_CustomerId")]
+    [InlineData("WHERE YEAR(OrderDate) = @Year", "High", "WHERE OrderDate >= DATEFROMPARTS(@Year, @Month, 1)")]
+    [InlineData("WHERE Status = 'Pending'", "High", "INCLUDE (CustomerId, OrderDate, ShippingCity, Total)")]
+    [InlineData("WHERE Email = @Email", "High", "@Email varchar(200) instead of nvarchar(200)")]
+    [InlineData("WHERE ShippingCity LIKE", "High", "WHERE ShippingCity LIKE @CityPart + N'%'")]
+    public async Task Each_cause_has_a_rated_fix_that_is_not_applied(string fragment, string severity, string sql)
+    {
+        var (exitCode, output) = await Explain((await QueryIdOf(fragment)).ToString(), "--format", "json");
+
+        Assert.Equal(0, exitCode);
+        using var json = JsonDocument.Parse(output);
+        var cause = json.RootElement.GetProperty("causes")[0];
+        Assert.Equal(severity, cause.GetProperty("severity").GetString());
+        Assert.Contains(sql, cause.GetProperty("fix").GetProperty("sql").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(cause.GetProperty("fix").GetProperty("explanation").GetString()));
+        Assert.False(cause.GetProperty("fix").GetProperty("applied").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Explaining_every_slow_query_leaves_the_database_unchanged()
+    {
+        // Run from master, so these checks are not recorded in ShopSample's Query Store, which other tests count.
+        const string Schema = "SELECT COUNT(*) FROM ShopSample.sys.indexes WHERE object_id IN (OBJECT_ID('ShopSample.dbo.Orders'), OBJECT_ID('ShopSample.dbo.Customers')); " +
+                              "SELECT COUNT(*) FROM ShopSample.sys.objects WHERE is_ms_shipped = 0;";
+        async Task<(int, int)> Count()
+        {
+            await using var sql = new SqlConnection(new SqlConnectionStringBuilder(shop.AdminConnectionString) { InitialCatalog = "master" }.ConnectionString);
+            await sql.OpenAsync();
+            await using var command = new SqlCommand(Schema, sql);
+            await using var reader = await command.ExecuteReaderAsync();
+            await reader.ReadAsync();
+            var indexes = reader.GetInt32(0);
+            await reader.NextResultAsync();
+            await reader.ReadAsync();
+            return (indexes, reader.GetInt32(0));
+        }
+
+        var before = await Count();
+        foreach (var fragment in new[] { "WHERE CustomerId = @CustomerId", "WHERE YEAR(OrderDate) = @Year", "WHERE Status = 'Pending'", "WHERE Email = @Email", "WHERE ShippingCity LIKE" })
+        {
+            Assert.Equal(0, (await Explain((await QueryIdOf(fragment)).ToString())).ExitCode);
+        }
+
+        Assert.Equal(before, await Count());
+    }
+
     [Fact]
     public async Task The_table_lists_the_costliest_steps()
     {
@@ -76,7 +124,8 @@ public class ExplainCommandTests(SampleShopFixture shop)
         Assert.Contains("| Key Lookup ", output);
         Assert.Contains("| Index Seek ", output);
         Assert.Contains("Cause:", output);
-        Assert.Contains("Key lookup into dbo.Orders, about 411 times (step 4)", output);
+        Assert.Contains("[High] Key lookup into dbo.Orders, about 411 times (step 4)", output);
+        Assert.Contains("Suggested fix, not applied.", output);
     }
 
     [Fact]

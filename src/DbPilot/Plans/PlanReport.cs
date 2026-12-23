@@ -75,8 +75,17 @@ internal static class PlanReportFormats
             foreach (var (finding, n) in report.Causes.Select((f, i) => (f, i + 1)))
             {
                 console.WriteLine();
-                console.WriteLine($"{n}. {finding.Title}{(finding.StepNodeId is { } node ? $" (step {node})" : "")}");
+                var fix = FixSuggestions.For(finding);
+                console.WriteLine($"{n}. [{finding.Severity}] {finding.Title}{(finding.StepNodeId is { } node ? $" (step {node})" : "")}");
                 console.WriteLine($"   {finding.Explanation}");
+                console.WriteLine();
+                console.WriteLine("   Suggested fix, not applied. Review it before running it yourself:");
+                foreach (var line in fix.Sql.ReplaceLineEndings("\n").Split('\n'))
+                {
+                    console.WriteLine($"     {line}");
+                }
+
+                console.WriteLine($"   {fix.Explanation}");
             }
         }
 
@@ -111,8 +120,10 @@ internal static class PlanReportFormats
         causes = report.Causes.Select(f => new
         {
             cause = f.Cause.ToString(),
+            severity = f.Severity.ToString(),
             title = f.Title,
             explanation = f.Explanation,
+            fix = new { sql = FixSuggestions.For(f).Sql.ReplaceLineEndings("\n"), explanation = FixSuggestions.For(f).Explanation, applied = false },
             step = f.StepNodeId,
             table = f.Table,
             columns = f.Columns,
@@ -151,8 +162,22 @@ internal static class PlanReportFormats
 
         foreach (var (finding, n) in report.Causes.Select((f, i) => (f, i + 1)))
         {
-            md.AppendLine($"{n}. **{finding.Title}**{(finding.StepNodeId is { } node ? $" (step {node})" : "")}  ");
+            var fix = FixSuggestions.For(finding);
+            md.AppendLine($"{n}. **{finding.Severity}: {finding.Title}**{(finding.StepNodeId is { } node ? $" (step {node})" : "")}  ");
             md.AppendLine($"   {finding.Explanation}");
+            md.AppendLine();
+            md.AppendLine("   Suggested fix, not applied. Review it before running it yourself:");
+            md.AppendLine();
+            md.AppendLine("   ```sql");
+            foreach (var line in fix.Sql.ReplaceLineEndings("\n").Split('\n'))
+            {
+                md.AppendLine($"   {line}");
+            }
+
+            md.AppendLine("   ```");
+            md.AppendLine();
+            md.AppendLine($"   {fix.Explanation}");
+            md.AppendLine();
         }
 
         md.AppendLine();
