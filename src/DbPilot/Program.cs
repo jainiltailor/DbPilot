@@ -1,3 +1,3 @@
 using DbPilot;
 
-return Cli.Build().Parse(args).Invoke();
+return await Cli.Build().Parse(args).InvokeAsync();
