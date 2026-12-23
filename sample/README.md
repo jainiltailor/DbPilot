@@ -2,7 +2,18 @@
 
 `docker compose up` starts SQL Server 2022 and creates **ShopSample**, a homeware shop's database that DbPilot is tested against. It has realistic data, and five queries that are slow on purpose, each for a different reason DbPilot must find and explain.
 
-Connect from this computer at `localhost,14333` with the `sa` password from your `.env` file. Creating the database takes about three minutes the first time; after that it is kept in a Docker volume until `docker compose down -v`.
+Creating the database takes about three minutes the first time; after that it is kept in a Docker volume until `docker compose down -v`.
+
+## Connecting
+
+The sample creates **dbpilot_reader**, a read-only login set up as [docs/READ_ONLY_LOGIN.md](../docs/READ_ONLY_LOGIN.md) describes, with its password from `DBPILOT_READER_PASSWORD` in your `.env` file. To point DbPilot at it, in the DbPilot folder:
+
+```powershell
+.\sample\Use-SampleConnection.ps1
+dbpilot connect
+```
+
+The administrator login is `sa`, at `127.0.0.1,14333`, with `MSSQL_SA_PASSWORD` from `.env`. DbPilot never needs it.
 
 ## Data
 
