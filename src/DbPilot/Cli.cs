@@ -1,13 +1,14 @@
 using System.CommandLine;
 using System.Reflection;
 using DbPilot.Connect;
+using DbPilot.Migrations;
 using DbPilot.Plans;
 using DbPilot.Prove;
 using DbPilot.Queries;
 
 namespace DbPilot;
 
-// The commands DbPilot offers. Each later task fills one in; until then it says which task will.
+// The commands DbPilot offers.
 public static class Cli
 {
     // environment is how commands read environment variables, so tests can supply their own.
@@ -25,8 +26,7 @@ public static class Cli
 
         root.Subcommands.Add(ProveCommand.Build(environment));
 
-        var path = new Argument<string>("path") { Description = "A migration .sql file, or a folder of them." };
-        root.Subcommands.Add(Planned("migrations", "Check migration SQL for risky changes, with exit codes for CI.", task: 9, path));
+        root.Subcommands.Add(MigrationsCommand.Build());
 
         // The built-in --version reads the program that started it. Reading DbPilot's own assembly
         // gives the same answer when installed, and the right one when the tests run it.
@@ -43,21 +43,5 @@ public static class Cli
             parseResult.InvocationConfiguration.Output.WriteLine(version);
             return 0;
         }
-    }
-
-    private static Command Planned(string name, string description, int task, params Argument[] arguments)
-    {
-        var command = new Command(name, description);
-        foreach (var argument in arguments)
-        {
-            command.Arguments.Add(argument);
-        }
-
-        command.SetAction(parseResult =>
-        {
-            parseResult.InvocationConfiguration.Output.WriteLine($"dbpilot {name} is not built yet. It arrives in task {task}.");
-            return 0;
-        });
-        return command;
     }
 }
