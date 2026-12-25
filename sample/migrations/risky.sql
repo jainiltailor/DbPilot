@@ -23,3 +23,8 @@ UPDATE dbo.Orders SET IsGift = 0;
 UPDATE dbo.Orders SET Status = 'Pending';
 DELETE FROM dbo.OrderLines;
 GO
+
+-- Allowed: a risky change that is meant, marked with the rule and a reason.
+-- dbpilot-allow: drop-table OldCoupons has been empty and unused since March.
+DROP TABLE dbo.OldCoupons;
+GO

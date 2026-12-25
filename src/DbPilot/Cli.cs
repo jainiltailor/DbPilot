@@ -36,6 +36,10 @@ public static class Cli
         return root;
     }
 
+    // A mistake on the command line, such as an unknown option, exits with 2, the same as "could not check",
+    // so CI can tell it apart from a migration that blocks a merge (1).
+    public static int ExitCode(ParseResult parseResult, int exitCode) => parseResult.Errors.Count > 0 ? 2 : exitCode;
+
     private sealed class PrintVersion(string version) : System.CommandLine.Invocation.SynchronousCommandLineAction
     {
         public override int Invoke(ParseResult parseResult)

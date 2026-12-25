@@ -23,7 +23,9 @@ internal static class MigrationChecker
         }
 
         script.Accept(rules);
-        return (rules.Findings, []);
+
+        // Markers are read from the file itself, not from SQL inside EXEC(N'...').
+        return (newTables is null ? AllowMarkers.Apply(sql, file, rules.Findings) : rules.Findings, []);
     }
 
     // A file, or every .sql file in a folder and the folders inside it, in name order.
