@@ -30,6 +30,7 @@
     <!-- Microsoft.Data.SqlClient brings in 10.0.15, which has a known high-severity vulnerability (GHSA-jhxf-6qff-p2jg). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
     <PackageReference Include="System.CommandLine" Version="3.0.1" />
     <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
