@@ -1,0 +1,56 @@
+name: DbPilot migration check
+description: Check SQL Server migration files for risky changes, and fail the build when one would block the merge.
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  path:
+    description: A migration .sql file, or a folder of them, from the repository root.
+    required: true
+  fail-on:
+    description: The lowest risk that fails the check - high (the default), medium, low or none.
+    required: false
+    default: high
+
+outputs:
+  exit-code:
+    description: 0 passed, 1 a change blocks the merge, 2 a file could not be checked.
+    value: ${{ steps.check.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    # DbPilot is built from this action's own copy, so the check needs nothing published.
+    - name: Build DbPilot
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: dotnet build src/DbPilot --configuration Release --nologo --verbosity quiet
+
+    # Inputs reach the script as environment variables, never pasted into it.
+    - name: Check migrations
+      id: check
+      shell: bash
+      env:
+        MIGRATIONS: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        # The file name's case matters on Linux runners.
+        DBPILOT: ${{ github.action_path }}/src/DbPilot/bin/Release/net10.0/DbPilot.dll
+      run: |
+        # A missing program exits with 2, "not checked", so it can never be mistaken for a blocked merge.
+        if [ ! -f "$DBPILOT" ]; then
+          echo "::error title=DbPilot::DbPilot was not built: $DBPILOT is missing."
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 2
+        fi
+        # The Markdown report goes on the run's summary page; the annotations go on the pull request's lines.
+        dotnet "$DBPILOT" migrations "$MIGRATIONS" --format markdown --fail-on "$FAIL_ON" >> "$GITHUB_STEP_SUMMARY" || true
+        set +e
+        dotnet "$DBPILOT" migrations "$MIGRATIONS" --format github --fail-on "$FAIL_ON"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit $code

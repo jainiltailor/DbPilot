@@ -1,3 +1,4 @@
 using DbPilot;
 
-return await Cli.Build().Parse(args).InvokeAsync();
+var parseResult = Cli.Build().Parse(args);
+return Cli.ExitCode(parseResult, await parseResult.InvokeAsync());
