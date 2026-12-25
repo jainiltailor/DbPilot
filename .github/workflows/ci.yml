@@ -46,3 +46,31 @@ jobs:
           printf '<configuration><packageSources><clear /><add key="built" value="artifacts" /></packageSources></configuration>' > built-only.nuget.config
           dotnet tool install JainilTailor.DbPilot --tool-path tools --configfile built-only.nuget.config --version "$version"
           test "$(./tools/dbpilot --version)" = "$version"
+
+  # Runs the ready-made GitHub Action the way another repository would use it.
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # The sample has high-risk changes on purpose, so the action must fail on it with exit code 1.
+      - name: Check the sample migration
+        id: sample
+        continue-on-error: true
+        uses: ./
+        with:
+          path: sample/migrations
+
+      - name: Expect the sample to block the merge
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.sample.outputs.exit-code }}
+        run: test "$EXIT_CODE" = "1"
+
+      - name: Check the sample with fail-on none
+        uses: ./
+        with:
+          path: sample/migrations
+          fail-on: none
