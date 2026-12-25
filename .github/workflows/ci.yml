@@ -70,7 +70,14 @@ jobs:
         run: test "$EXIT_CODE" = "1"
 
       - name: Check the sample with fail-on none
+        id: none
         uses: ./
         with:
           path: sample/migrations
           fail-on: none
+
+      - name: Expect fail-on none to pass
+        shell: bash
+        env:
+          EXIT_CODE: ${{ steps.none.outputs.exit-code }}
+        run: test "$EXIT_CODE" = "0"
