@@ -1,0 +1,84 @@
+name: Publish
+
+# Publishing a GitHub release publishes the tool to nuget.org. The release tag must match the version
+# in src/DbPilot/DbPilot.csproj, for example v1.0.0 for 1.0.0.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+# Two releases never publish at the same time.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to NuGet
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Lets this job prove to nuget.org which repository and workflow it is. It gives no write access to the repository.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the tag matches the project version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(dotnet msbuild src/DbPilot -getProperty:Version)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The release tag is $TAG, but the project version is $version. Nothing was published."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # The tests already passed on main before the release was made; this builds exactly what is published.
+      - name: Build
+        run: dotnet build src/DbPilot --configuration Release -warnaserror
+
+      - name: Pack
+        run: dotnet pack src/DbPilot --no-build --configuration Release --output artifacts
+
+      # The same check as CI: the package installs and reports its version, from the built package only.
+      - name: Check the package installs
+        run: |
+          printf '<configuration><packageSources><clear /><add key="built" value="artifacts" /></packageSources></configuration>' > built-only.nuget.config
+          dotnet tool install JainilTailor.DbPilot --tool-path built-tool --configfile built-only.nuget.config --version "$VERSION"
+          test "$(./built-tool/dbpilot --version)" = "$VERSION"
+
+      # No key is stored. nuget.org's trusted publishing policy names this repository and this file (publish.yml),
+      # and gives the run a key that lasts an hour. Asked for last, after every check has passed.
+      - name: Sign in to nuget.org
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: jainiltailor
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/JainilTailor.DbPilot.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+
+      # nuget.org takes a few minutes to make a new version available. Then it is installed the way a user would.
+      - name: Install from nuget.org
+        run: |
+          lower=$(echo "$VERSION" | tr '[:upper:]' '[:lower:]')
+          for attempt in $(seq 1 40); do
+            if curl -sf "https://api.nuget.org/v3-flatcontainer/jainiltailor.dbpilot/index.json" | grep -q "\"$lower\""; then
+              break
+            fi
+            echo "Waiting for nuget.org to list $VERSION ($attempt of 40)..."
+            sleep 30
+          done
+          dotnet tool install JainilTailor.DbPilot --tool-path nuget-tool --version "$VERSION"
+          test "$(./nuget-tool/dbpilot --version)" = "$VERSION"
+          echo "::notice::JainilTailor.DbPilot $VERSION is on nuget.org and installs."

@@ -4,6 +4,17 @@ Finds slow SQL Server queries, explains why, proves fixes and checks migrations 
 
 DbPilot is being built in stages. It finds and reports the slowest queries, reads their execution plans, names the cause, suggests a fix as SQL to review, and measures that fix before and after on a throwaway copy, and checks migration SQL for risky changes, with exit codes and a ready-made GitHub Actions step for CI.
 
+## Install
+
+DbPilot is a .NET tool on NuGet, as `JainilTailor.DbPilot`. With the .NET 10 SDK:
+
+```powershell
+dotnet tool install --global JainilTailor.DbPilot --prerelease
+dbpilot --version
+```
+
+Until 1.0.0 it is a preview, so `--prerelease` is needed. The command is `dbpilot`. [docs/RELEASING.md](docs/RELEASING.md) says how a release reaches NuGet.
+
 ## Try it on the sample database
 
 You need the .NET 10 SDK and Docker Desktop. In the DbPilot folder:
