@@ -44,6 +44,7 @@ It builds DbPilot from the action's own copy, so nothing needs to be installed. 
 For EF Core, check the SQL your migrations produce. Script it first:
 
 ```yaml
+- run: dotnet restore src/MyApp   # dotnet ef needs this on a fresh checkout
 - run: dotnet tool install --global dotnet-ef
 - run: dotnet ef migrations script --idempotent --project src/MyApp --output migrations/all.sql
 - uses: jainiltailor/DbPilot@v0.3.0

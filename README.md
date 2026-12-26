@@ -29,6 +29,10 @@ dotnet run --project src\DbPilot -- queries
 
 The first `docker compose up` creates a sample shop database with about 1.45 million rows and five deliberately slow queries, which takes a few minutes. See [sample/README.md](sample/README.md).
 
+## On a real project
+
+[docs/CASE_STUDY_SUPPLYGRID.md](docs/CASE_STUDY_SUPPLYGRID.md) has DbPilot's findings on SupplyGrid, my first portfolio project, reported as they are.
+
 ## Commands
 
 | Command | What it does |
