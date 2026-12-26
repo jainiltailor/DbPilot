@@ -18,7 +18,7 @@ jobs:
   publish:
     name: Publish to NuGet
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     permissions:
       contents: read
       # Lets this job prove to nuget.org which repository and workflow it is. It gives no write access to the repository.
@@ -63,22 +63,22 @@ jobs:
         with:
           user: jainiltailor
 
+      # A rerun after a slow listing finds the version already there, and carries on to the install check.
       - name: Push to nuget.org
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "artifacts/JainilTailor.DbPilot.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        run: dotnet nuget push "artifacts/JainilTailor.DbPilot.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      # nuget.org takes a few minutes to make a new version available. Then it is installed the way a user would.
+      # nuget.org validates and indexes a new version first, which can take up to an hour. The install is
+      # retried until it works, because a package is listed for download before it can be installed.
       - name: Install from nuget.org
         run: |
-          lower=$(echo "$VERSION" | tr '[:upper:]' '[:lower:]')
-          for attempt in $(seq 1 40); do
-            if curl -sf "https://api.nuget.org/v3-flatcontainer/jainiltailor.dbpilot/index.json" | grep -q "\"$lower\""; then
+          for attempt in $(seq 1 180); do
+            if dotnet tool install JainilTailor.DbPilot --tool-path nuget-tool --version "$VERSION" --no-http-cache; then
               break
             fi
-            echo "Waiting for nuget.org to list $VERSION ($attempt of 40)..."
+            echo "nuget.org has not indexed $VERSION yet ($attempt of 180)..."
             sleep 30
           done
-          dotnet tool install JainilTailor.DbPilot --tool-path nuget-tool --version "$VERSION"
           test "$(./nuget-tool/dbpilot --version)" = "$VERSION"
           echo "::notice::JainilTailor.DbPilot $VERSION is on nuget.org and installs."
