@@ -13,7 +13,7 @@ The Publish workflow then:
 - **Stops if the tag does not match** the project's version, so a release can never publish the wrong number
 - **Builds and packs** the tool, then installs it from that package and checks `dbpilot --version`
 - **Signs in to nuget.org** with trusted publishing, and pushes the package
-- **Waits until nuget.org lists the version**, usually a few minutes, then installs it from nuget.org and checks its version again
+- **Retries the install from nuget.org until it works**, which can take up to an hour while nuget.org validates and indexes the version, then checks `dbpilot --version` again
 
 A version on nuget.org can be unlisted, which hides it from searches, but never deleted or replaced. A mistake is fixed by publishing the next version.
 
