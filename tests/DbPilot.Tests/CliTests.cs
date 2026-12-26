@@ -16,8 +16,12 @@ public class CliTests
     {
         var (exitCode, output) = Run("--version");
 
+        // The version is set in one place, the project file, and --version must report exactly that.
+        var project = System.Xml.Linq.XDocument.Load(Path.Combine(Queries.SampleShopFixture.RepositoryRoot(), "src", "DbPilot", "DbPilot.csproj"));
+        var version = project.Descendants("Version").Single().Value;
+
         Assert.Equal(0, exitCode);
-        Assert.Equal("0.1.0", output.Trim());
+        Assert.Equal(version, output.Trim());
     }
 
     [Fact]

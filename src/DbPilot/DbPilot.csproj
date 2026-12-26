@@ -12,17 +12,22 @@
     <ToolCommandName>dbpilot</ToolCommandName>
     <!-- DbPilot on nuget.org is someone else's library, so the package has a prefixed name. The command is still dbpilot. -->
     <PackageId>JainilTailor.DbPilot</PackageId>
-    <Version>0.1.0</Version>
+    <!-- The one place the version is set. A release tag must match it, or the publish workflow stops. -->
+    <Version>1.0.0-preview.1</Version>
     <Authors>Jainil Tailor</Authors>
     <Description>Finds slow SQL Server queries, explains why, proves fixes and checks migrations for risk. Read-only by design.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/jainiltailor/DbPilot</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/jainiltailor/DbPilot</PackageProjectUrl>
+    <PackageTags>sql-server;query-store;performance;execution-plan;migrations;dotnet-tool</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- Keeps the version output to the plain version, without the commit hash. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="DbPilot.Tests" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
